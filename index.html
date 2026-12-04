@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memoria de azulejos</title>
+<style>
+:root{--bg:#EEF3F8;--ink:#12263F;--muted:#5A6E86;--back:#1F4E9C;--back2:#2F66BF;--face:#FFFFFF;--line:#C9D6E6;--ok:#E8B931;--bad:#E4572E;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F1E33;--ink:#E6EEF8;--muted:#92A6C0;--back:#3D74D6;--back2:#5B8CE6;--face:#1B2D47;--line:#2A4263}}
+:root[data-theme="dark"]{--bg:#0F1E33;--ink:#E6EEF8;--muted:#92A6C0;--back:#3D74D6;--back2:#5B8CE6;--face:#1B2D47;--line:#2A4263}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:480px;padding:20px 16px 28px}
+h1{font:700 1.7rem/1.1 Georgia,"Times New Roman",serif;margin:0 0 4px;letter-spacing:.01em}
+.sub{margin:0 0 16px;color:var(--muted);font-size:.95rem}
+.levels{display:flex;gap:8px;margin-bottom:14px}
+.levels button{flex:1;padding:10px 0;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.levels button[aria-pressed="true"]{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 22%,transparent)}
+.stats{display:flex;justify-content:space-between;margin-bottom:12px;font-size:1rem}
+.stats b{font-variant-numeric:tabular-nums}
+#grid{display:grid;gap:8px;perspective:800px}
+.card{aspect-ratio:1;border:0;padding:0;background:none;cursor:pointer;position:relative;transform-style:preserve-3d;transition:transform .35s}
+.card.up{transform:rotateY(180deg)}
+.card:focus-visible{outline:3px solid var(--ok);outline-offset:2px;border-radius:12px}
+.side{position:absolute;inset:0;border-radius:12px;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.back{background:var(--back);background-image:radial-gradient(circle at 50% 50%,var(--back2) 0 18%,transparent 19%),linear-gradient(45deg,transparent 46%,var(--back2) 47% 53%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--back2) 47% 53%,transparent 54%);border:2px solid var(--back2)}
+.front{background:var(--face);border:2px solid var(--line);transform:rotateY(180deg);font-size:clamp(1.5rem,9vw,2.4rem)}
+.card.done .front{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,var(--face))}
+.card.miss .front{border-color:var(--bad)}
+.go{margin-top:16px;width:100%;padding:13px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.msg{min-height:1.5em;margin:12px 0 0;text-align:center;font-weight:600}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Memoria de azulejos</h1>
+<p class="sub">Encuentra todas las parejas con los menos intentos posibles.</p>
+<div class="levels" id="levels">
+<button data-n="6" aria-pressed="false">Fácil</button>
+<button data-n="8" aria-pressed="true">Normal</button>
+<button data-n="12" aria-pressed="false">Difícil</button>
+</div>
+<div class="stats"><span>Intentos: <b id="moves">0</b></span><span>Tiempo: <b id="time">0</b> s</span><span>Récord: <b id="best">–</b></span></div>
+<div id="grid"></div>
+<p class="msg" id="msg" aria-live="polite"></p>
+<button class="go" id="again">Nueva partida</button>
+</main>
+<script>
+(function(){
+var ICONS=["🌵","🌶️","🐙","🎸","🍋","🦜","🌙","🪁","🍉","🐢","🔔","⭐"];
+var cols={6:3,8:4,12:4};
+var n=8,first=null,lock=false,moves=0,found=0,t0=0,timer=null;
+var grid=document.getElementById("grid"),movesEl=document.getElementById("moves"),timeEl=document.getElementById("time"),bestEl=document.getElementById("best"),msg=document.getElementById("msg");
+function getBest(){try{var v=localStorage.getItem("memo-best-"+n);return v?+v:null}catch(e){return null}}
+function setBest(v){try{localStorage.setItem("memo-best-"+n,v)}catch(e){}}
+function showBest(){var b=getBest();bestEl.textContent=b?b:"–"}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+function stop(){clearInterval(timer);timer=null}
+function start(){
+stop();first=null;lock=false;moves=0;found=0;t0=0;
+movesEl.textContent=0;timeEl.textContent=0;msg.textContent="";showBest();
+var deck=shuffle(ICONS.slice(0,n).concat(ICONS.slice(0,n)));
+grid.style.gridTemplateColumns="repeat("+cols[n]+",1fr)";
+grid.innerHTML="";
+deck.forEach(function(ic){
+var b=document.createElement("button");
+b.className="card";b.setAttribute("aria-label","Carta boca abajo");b.dataset.v=ic;
+b.innerHTML='<span class="side back"></span><span class="side front">'+ic+'</span>';
+b.addEventListener("click",function(){flip(b)});
+grid.appendChild(b);
+});
+}
+function flip(c){
+if(lock||c.classList.contains("up"))return;
+if(!timer){t0=Date.now();timer=setInterval(function(){timeEl.textContent=Math.floor((Date.now()-t0)/1000)},500)}
+c.classList.add("up");
+if(!first){first=c;return}
+moves++;movesEl.textContent=moves;
+if(first.dataset.v===c.dataset.v){
+first.classList.add("done");c.classList.add("done");first=null;found++;
+if(found===n)win();
+}else{
+lock=true;var a=first;first=null;
+a.classList.add("miss");c.classList.add("miss");
+setTimeout(function(){a.classList.remove("up","miss");c.classList.remove("up","miss");lock=false},800);
+}
+}
+function win(){
+stop();var s=Math.floor((Date.now()-t0)/1000);timeEl.textContent=s;
+var b=getBest();
+if(!b||moves<b){setBest(moves);showBest();msg.textContent="¡Nuevo récord! "+moves+" intentos en "+s+" s."}
+else{msg.textContent="¡Lo lograste! "+moves+" intentos en "+s+" s."}
+}
+document.getElementById("levels").addEventListener("click",function(e){
+var t=e.target.closest("button");if(!t)return;
+n=+t.dataset.n;
+[].forEach.call(this.children,function(x){x.setAttribute("aria-pressed",x===t?"true":"false")});
+start();
+});
+document.getElementById("again").addEventListener("click",start);
+start();
+})();
+</script>
+</body>
+</html>
